@@ -1,0 +1,40 @@
+name: Docker Build (Compose)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-build:
+    name: Build Docker (Compose)
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password
+      USER_SERVICE_DB_PASSWORD: ci-user-db-password
+      GAME_SERVICE_DB_PASSWORD: ci-game-db-password
+      RANK_SERVICE_DB_PASSWORD: ci-rank-db-password
+      JWT_SECRET_KEY: ci-jwt-secret-key
+      RECOVERY_SERVICE_SECRET: ci-recovery-service-secret
+      RECOVERY_TOKEN_SECRET_KEY: ci-recovery-token-secret-key
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate Compose configuration
+        run: docker compose config -q
+
+      - name: Build Docker images
+        run: docker compose build
