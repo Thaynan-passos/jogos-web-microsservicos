@@ -22,8 +22,17 @@ const RECOVERY_API_URL = normalizeApiUrl(import.meta.env.VITE_RECOVERY_API_URL, 
 
 const ACCESS_TOKEN_KEY = 'playground_access_token'
 const USERNAME_KEY = 'playground_username'
+const THEME_COLOR_KEY = 'playground_theme_color'
 
-type GameCard = { id: GameId; slug: string; icon: string; title: string; description: string; players: string }
+type GameCard = { id: GameId | null; slug: string; icon: string; title: string; description: string; players: string }
+
+const themeColors = [
+  { name: 'Roxo', value: '#8063dc' },
+  { name: 'Azul', value: '#3678d4' },
+  { name: 'Verde', value: '#278a68' },
+  { name: 'Rosa', value: '#d34f83' },
+  { name: 'Laranja', value: '#d76b32' },
+]
 
 const localGames: GameCard[] = [
   {
@@ -92,6 +101,10 @@ function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('games')
   const [registrationNotice, setRegistrationNotice] = useState('')
   const [isManager, setIsManager] = useState(false)
+  const [themeColor, setThemeColor] = useState(() => {
+    const savedColor = localStorage.getItem(THEME_COLOR_KEY)
+    return savedColor && /^#[0-9a-f]{6}$/i.test(savedColor) ? savedColor : '#8063dc'
+  })
 
   // Estado do formulário de login
   const [username, setUsername] = useState('')
@@ -122,6 +135,11 @@ function App() {
 
   // Estado do ranking
   const [rankings, setRankings] = useState<RankingEntry[]>([])
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--purple', themeColor)
+    localStorage.setItem(THEME_COLOR_KEY, themeColor)
+  }, [themeColor])
 
   useEffect(() => {
     const accessToken = sessionStorage.getItem(ACCESS_TOKEN_KEY)
@@ -166,10 +184,12 @@ function App() {
           if (typeof item !== 'object' || item === null || !('slug' in item)) return []
           const slug = item.slug
           const metadata = typeof slug === 'string' ? gameMetadata[slug] : undefined
-          if (!metadata || !('name' in item) || !('description' in item)) return []
+          if (typeof slug !== 'string' || !('name' in item) || !('description' in item)) return []
           return [{
-            ...metadata,
+            id: metadata?.id ?? null,
             slug,
+            icon: metadata?.icon ?? '🎲',
+            players: metadata?.players ?? 'Em breve',
             title: typeof item.name === 'string' ? item.name : slug,
             description: typeof item.description === 'string' ? item.description : '',
           }]
@@ -880,6 +900,36 @@ function App() {
           </button>
         </div>
         <div className="topbar-actions">
+          <details className="theme-picker">
+            <summary aria-label="Personalizar tema">
+              <span aria-hidden="true">🎨</span><span className="theme-label">Tema</span>
+            </summary>
+            <div className="theme-picker-popover">
+              <span className="theme-picker-title">Cor do tema</span>
+              <div className="theme-swatches">
+                {themeColors.map((theme) => (
+                  <button
+                    key={theme.value}
+                    className="theme-swatch"
+                    type="button"
+                    style={{ backgroundColor: theme.value }}
+                    aria-label={`Tema ${theme.name}`}
+                    aria-pressed={themeColor === theme.value}
+                    onClick={() => setThemeColor(theme.value)}
+                  />
+                ))}
+              </div>
+              <label className="custom-theme-color">
+                Personalizada
+                <input
+                  type="color"
+                  aria-label="Escolher uma cor personalizada"
+                  value={themeColor}
+                  onChange={(event) => setThemeColor(event.target.value)}
+                />
+              </label>
+            </div>
+          </details>
           <span className="user-greeting">Olá, <strong>{currentUsername}</strong></span>
           <button className="logout-button" type="button" onClick={handleLogout}>
             Sair
@@ -935,9 +985,11 @@ function App() {
             <div className="game-picker">
               {games.map((game, index) => (
                 <button
-                  key={game.id}
+                  key={game.slug}
                   className={`game-card ${activeGame === game.id ? 'selected' : ''}`}
-                  onClick={() => void selectGame(game.id)}
+                  onClick={() => { if (game.id) void selectGame(game.id) }}
+                  disabled={!game.id}
+                  title={game.id ? undefined : 'Este jogo ainda não tem regras implementadas.'}
                   aria-pressed={activeGame === game.id}
                 >
                   <span className={`game-icon game-icon-${index}`}>{game.icon}</span>

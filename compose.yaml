@@ -183,9 +183,10 @@ services:
       context: ./services/recovery-service
     restart: unless-stopped
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-production}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}
       RECOVERY_TOKEN_SECRET_KEY: ${RECOVERY_TOKEN_SECRET_KEY:?Configure RECOVERY_TOKEN_SECRET_KEY in .env}
+      RECOVERY_EXPOSE_TOKEN_IN_RESPONSE: ${RECOVERY_EXPOSE_TOKEN_IN_RESPONSE:-false}
       USER_SERVICE_SHARED_SECRET: ${RECOVERY_SERVICE_SECRET:?Configure RECOVERY_SERVICE_SECRET in .env}
       ALGORITHM: ${ALGORITHM:-HS256}
       USER_SERVICE_URL: http://user-service:8000

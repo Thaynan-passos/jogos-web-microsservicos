@@ -82,10 +82,10 @@ services:
       - fromGroup: jogos-shared-config
       - key: PORT
         value: "8000"
-      # Em development, o token é retornado na resposta para testes sem SMTP.
-      # Altere para "production" quando configurar SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD e SMTP_FROM_EMAIL.
       - key: ENVIRONMENT
-        value: development
+        value: production
+      - key: RECOVERY_EXPOSE_TOKEN_IN_RESPONSE
+        value: "false"
       - key: RECOVERY_TOKEN_SECRET_KEY
         generateValue: true
       - key: USER_SERVICE_URL
@@ -93,6 +93,16 @@ services:
           type: web
           name: jogos-user-service
           envVarKey: RENDER_EXTERNAL_URL
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
 
   - type: web
     name: jogos-frontend

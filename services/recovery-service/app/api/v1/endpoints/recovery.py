@@ -97,9 +97,13 @@ async def request_password_recovery(
 ) -> RecoveryRequestResponse:
     email_str = str(payload.email).lower().strip()
     token = create_recovery_token(email_str)
+    expose_token_for_local_development = (
+        settings.ENVIRONMENT == "development"
+        and settings.RECOVERY_EXPOSE_TOKEN_IN_RESPONSE
+    )
 
     logger.info("Solicitação de recuperação de senha recebida")
-    if settings.ENVIRONMENT != "development":
+    if not expose_token_for_local_development:
         try:
             await asyncio.to_thread(deliver_recovery_email, email_str, token)
         except (OSError, smtplib.SMTPException, RuntimeError):
@@ -111,12 +115,12 @@ async def request_password_recovery(
 
     return RecoveryRequestResponse(
         message=(
-            "Solicitação de recuperação processada."
-            if settings.ENVIRONMENT != "development"
-            else "Utilize o token retornado para redefinir sua senha."
+            "Utilize o token retornado para redefinir sua senha."
+            if expose_token_for_local_development
+            else "Solicitação de recuperação processada."
         ),
         email=payload.email,
-        reset_token=token if settings.ENVIRONMENT == "development" else None,
+        reset_token=token if expose_token_for_local_development else None,
         expires_in_minutes=settings.RECOVERY_TOKEN_EXPIRE_MINUTES,
     )
 

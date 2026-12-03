@@ -10,6 +10,8 @@
   --ink: #292537;
   --muted: #777181;
   --purple: #8063dc;
+  --accent-soft: color-mix(in srgb, var(--purple) 9%, white);
+  --accent-line: color-mix(in srgb, var(--purple) 28%, white);
   --line: #eeecf1;
   --surface: #fff;
 }
@@ -30,11 +32,11 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #a28be9;
+  outline: 3px solid var(--purple);
   outline-offset: 3px;
 }
 
 ::selection {
   color: #fff;
-  background: #8063dc;
+  background: var(--purple);
 }

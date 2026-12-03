@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     )
     ALGORITHM: str = "HS256"
     RECOVERY_TOKEN_EXPIRE_MINUTES: int = 15
+    RECOVERY_EXPOSE_TOKEN_IN_RESPONSE: bool = False
     USER_SERVICE_URL: str = "http://user-service:8000"
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
