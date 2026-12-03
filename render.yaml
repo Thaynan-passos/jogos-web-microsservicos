@@ -8,6 +8,7 @@ envVarGroups:
       - key: RECOVERY_SERVICE_SECRET
         generateValue: true
       - key: CORS_ORIGINS
+        value: '["https://jogos-frontend.onrender.com"]'
 
 services:
   - type: web
