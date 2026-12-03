@@ -61,7 +61,23 @@ A aplicação está hospedada na web usando o **Render** e o **Neon**:
 
 - **Render** hospeda o frontend e os quatro microsserviços. A configuração dos serviços está em [render.yaml](./render.yaml).
 - **Neon** hospeda o PostgreSQL. O banco pode ser gerenciado pelo Neon Console, e a string de conexão é configurada como `DATABASE_URL` nos serviços do Render.
-- Para recuperação de senha em produção, configure `RESEND_API_KEY` e `RECOVERY_FROM_EMAIL` no Recovery Service do Render, usando uma chave do Resend e um remetente verificado. O envio usa a API HTTPS do Resend, compatível com o plano Free do Render. O token não é retornado pela API em produção; configure também `CORS_ORIGINS` com a URL pública exata do frontend.
+
+### Recuperação de senha com Resend
+
+O Recovery Service envia os tokens de recuperação usando a API HTTPS do [Resend](https://resend.com/docs/api-reference/emails/send-email). Assim, o envio funciona no plano Free do Render, sem depender de conexões SMTP.
+
+1. Crie uma conta no Resend e adicione um domínio que você controla em [Domains](https://resend.com/docs/add-a-domain). Publique no provedor DNS os registros solicitados pelo Resend e aguarde a verificação.
+2. Crie uma API key no Resend com permissão para enviar e-mails. Guarde-a como segredo; não a coloque no repositório, neste README ou em mensagens.
+3. No Render, abra **Environment Groups → `jogos-shared-config`** e defina `CORS_ORIGINS` como a origem pública do frontend, em formato JSON e sem barra no final. Exemplo: `["https://jogos-frontend.onrender.com"]`. Se o domínio do frontend mudar, atualize esse valor e a entrada correspondente em `render.yaml`.
+4. Abra **`jogos-recovery-service` → Environment** e configure:
+   - `RESEND_API_KEY`: a API key criada no Resend.
+   - `RECOVERY_FROM_EMAIL`: um remetente do domínio verificado, por exemplo `Playground <nao-responda@seudominio.com>`.
+5. Confirme `ENVIRONMENT=production` e `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`, salve as variáveis e faça o deploy/sincronização do Blueprint.
+6. Teste **Esqueceu a senha?** com uma conta sua e confirme o recebimento do e-mail. Em produção, o token é enviado por e-mail e não é retornado na resposta da API.
+
+O remetente de teste `onboarding@resend.dev` só pode enviar para o endereço da própria conta Resend; para enviar a outros usuários, é necessário verificar um domínio e usar um remetente dele. Consulte a [orientação do Resend sobre o domínio de teste](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+Para desenvolvimento local, o `.env.example` habilita `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=true`: com `ENVIRONMENT=development`, a API retorna o token para testes e não envia e-mail. Nunca habilite essa opção em produção. Para testar o envio localmente, use um remetente verificado, configure `RESEND_API_KEY` e `RECOVERY_FROM_EMAIL` no `.env` e defina `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`.
 
 ## Executar localmente com Docker Compose
 
