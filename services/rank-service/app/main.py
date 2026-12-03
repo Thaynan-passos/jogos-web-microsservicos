@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+from app.api.v1.endpoints.rankings import cache
 from app.api.v1.routers import api_router
 from app.core.config import settings
 from app.db.base import Base
@@ -84,6 +85,7 @@ async def initialize_database() -> None:
 async def lifespan(_: FastAPI):
     await initialize_database()
     yield
+    await cache.close()
     await close_db()
 
 

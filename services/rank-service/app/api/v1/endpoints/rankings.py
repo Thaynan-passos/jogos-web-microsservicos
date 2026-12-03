@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.api.auth import AdminPrincipal, CurrentPrincipal
+from app.core.cache import RedisCache
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.ranking import RankingEntry
 from app.schemas.ranking import (
@@ -16,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/rankings", tags=["rankings"])
+cache = RedisCache(settings.REDIS_URL, settings.CACHE_ENABLED)
 
 GAME_NAMES = {
     "tic-tac-toe": "Jogo da Velha",
@@ -51,16 +54,28 @@ async def list_rankings(
     limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> list[RankingEntryResponse]:
+    normalized_slug = normalize_slug(game_slug) if game_slug and game_slug != "all" else "all"
+    cache_key = f"rankings:list:{normalized_slug}:{limit}"
+    cached_rankings = await cache.get(cache_key)
+    if isinstance(cached_rankings, list):
+        return [RankingEntryResponse.model_validate(item) for item in cached_rankings]
+
     query = select(RankingEntry).where(RankingEntry.is_demo.is_(False))
-    if game_slug and game_slug != "all":
-        query = query.where(RankingEntry.game_slug == normalize_slug(game_slug))
+    if normalized_slug != "all":
+        query = query.where(RankingEntry.game_slug == normalized_slug)
     query = query.order_by(RankingEntry.score.desc(), RankingEntry.duration_ms).limit(
         limit
     )
     entries = (await db.scalars(query)).all()
-    return [
+    rankings = [
         to_response(item, position) for position, item in enumerate(entries, start=1)
     ]
+    await cache.set(
+        cache_key,
+        [item.model_dump(mode="json") for item in rankings],
+        settings.CACHE_TTL_RANKINGS,
+    )
+    return rankings
 
 
 def to_response(item: RankingEntry, position: int) -> RankingEntryResponse:
@@ -153,6 +168,7 @@ async def create_ranking_entry(
                 detail="Conflito ao registrar a pontuação",
             ) from None
     await db.refresh(target_entry)
+    await cache.delete_prefix("rankings:list")
 
     position_query = (
         select(func.count())
@@ -261,6 +277,7 @@ async def update_ranking_entry(
             detail="A pontuação conflita com um registro existente",
         ) from None
     await db.refresh(entry)
+    await cache.delete_prefix("rankings:list")
     return to_response(entry, await ranking_position(entry, db))
 
 
@@ -278,6 +295,7 @@ async def delete_ranking_entry(
         )
     await db.delete(entry)
     await db.commit()
+    await cache.delete_prefix("rankings:list")
 
 
 async def ranking_position(entry: RankingEntry, db: AsyncSession) -> int:

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str
     ALGORITHM: str = "HS256"
     USER_SERVICE_URL: str = "http://user-service:8000"
+    REDIS_URL: str | None = None
+    CACHE_ENABLED: bool = False
+    CACHE_TTL_GAMES: int = 300
     POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str | None = None
     POSTGRES_DB: str | None = None
