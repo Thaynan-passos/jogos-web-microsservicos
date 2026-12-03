@@ -1,8 +1,5 @@
-import asyncio
 import logging
-import smtplib
 from datetime import UTC, datetime, timedelta
-from email.message import EmailMessage
 from uuid import uuid4
 
 import httpx
@@ -65,25 +62,31 @@ def decode_recovery_token(token: str) -> tuple[str, str]:
         )
 
 
-def deliver_recovery_email(recipient: str, token: str) -> None:
-    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
-        raise RuntimeError("SMTP recovery email is not configured")
+async def deliver_recovery_email(recipient: str, token: str) -> None:
+    if not settings.RESEND_API_KEY or not settings.RECOVERY_FROM_EMAIL:
+        raise RuntimeError("Resend recovery email is not configured")
 
-    message = EmailMessage()
-    message["Subject"] = "Redefinição de senha"
-    message["From"] = settings.SMTP_FROM_EMAIL
-    message["To"] = recipient
-    message.set_content(
-        "Use o token abaixo para redefinir sua senha. Ele expira em "
-        f"{settings.RECOVERY_TOKEN_EXPIRE_MINUTES} minutos e só pode ser usado uma vez.\n\n"
-        f"{token}"
-    )
-
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as client:
-        client.starttls()
-        if settings.SMTP_USERNAME:
-            client.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD or "")
-        client.send_message(message)
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
+            json={
+                "from": settings.RECOVERY_FROM_EMAIL,
+                "to": [recipient],
+                "subject": "Redefinição de senha",
+                "text": (
+                    "Use o token abaixo para redefinir sua senha. Ele expira em "
+                    f"{settings.RECOVERY_TOKEN_EXPIRE_MINUTES} minutos e só pode "
+                    f"ser usado uma vez.\n\n{token}"
+                ),
+            },
+        )
+    if response.is_error:
+        logger.error(
+            "Resend rejeitou o e-mail de recuperação (status=%s)",
+            response.status_code,
+        )
+        raise RuntimeError("Resend rejected the recovery email")
 
 
 @router.post(
@@ -105,8 +108,8 @@ async def request_password_recovery(
     logger.info("Solicitação de recuperação de senha recebida")
     if not expose_token_for_local_development:
         try:
-            await asyncio.to_thread(deliver_recovery_email, email_str, token)
-        except (OSError, smtplib.SMTPException, RuntimeError):
+            await deliver_recovery_email(email_str, token)
+        except (httpx.HTTPError, RuntimeError):
             logger.exception("Falha ao enviar e-mail de recuperação")
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

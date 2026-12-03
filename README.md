@@ -61,7 +61,7 @@ A aplicação está hospedada na web usando o **Render** e o **Neon**:
 
 - **Render** hospeda o frontend e os quatro microsserviços. A configuração dos serviços está em [render.yaml](./render.yaml).
 - **Neon** hospeda o PostgreSQL. O banco pode ser gerenciado pelo Neon Console, e a string de conexão é configurada como `DATABASE_URL` nos serviços do Render.
-- Para recuperação de senha em produção, configure as credenciais `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `SMTP_FROM_EMAIL` nos secrets do Recovery Service no Render. O token não é retornado pela API em produção; configure também `CORS_ORIGINS` com a URL pública exata do frontend.
+- Para recuperação de senha em produção, configure `RESEND_API_KEY` e `RECOVERY_FROM_EMAIL` no Recovery Service do Render, usando uma chave do Resend e um remetente verificado. O envio usa a API HTTPS do Resend, compatível com o plano Free do Render. O token não é retornado pela API em produção; configure também `CORS_ORIGINS` com a URL pública exata do frontend.
 
 ## Executar localmente com Docker Compose
 
