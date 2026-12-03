@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+from app.api.v1.endpoints.games import cache
 from app.api.v1.routers import api_router
 from app.core.config import settings
 from app.db.session import close_db
@@ -10,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
+    await cache.close()
     await close_db()
 
 

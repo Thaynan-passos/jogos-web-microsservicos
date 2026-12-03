@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     USER_SERVICE_URL: str = "http://user-service:8000"
     SEED_DEMO_DATA: bool = False
+    REDIS_URL: str | None = None
+    CACHE_ENABLED: bool = False
+    CACHE_TTL_RANKINGS: int = 60
     POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str | None = None
     POSTGRES_DB: str | None = None
