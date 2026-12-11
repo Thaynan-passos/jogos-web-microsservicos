@@ -1093,6 +1093,11 @@
   font-size: 16px;
 }
 
+.login-submit:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--purple) 30%, transparent);
+  outline-offset: 2px;
+}
+
 .login-security-note {
   display: flex;
   align-items: center;

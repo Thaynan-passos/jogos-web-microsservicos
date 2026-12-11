@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 
+const RECOVERY_REQUEST_TIMEOUT_MS = 60_000
+
 interface RecoveryCardProps {
   recoveryApiUrl: string
   onSwitchToLogin: () => void
@@ -44,12 +46,18 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
     }
 
     setIsLoading(true)
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      RECOVERY_REQUEST_TIMEOUT_MS,
+    )
 
     try {
       const response = await fetch(`${recoveryApiUrl}/recovery/request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: trimmedEmail }),
+        signal: controller.signal,
       })
 
       const data: unknown = await response.json()
@@ -64,9 +72,14 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
         setToken(data.reset_token)
       }
       setStep('reset')
-    } catch {
-      setErrorMessage('Não foi possível conectar ao Recovery Service. Verifique se o serviço está ativo.')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof DOMException && error.name === 'AbortError'
+          ? 'O serviço demorou para responder. Aguarde a ativação e tente novamente.'
+          : 'Não foi possível conectar ao Recovery Service. Verifique se o serviço está ativo.',
+      )
     } finally {
+      window.clearTimeout(timeoutId)
       setIsLoading(false)
     }
   }
@@ -93,6 +106,11 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
     }
 
     setIsLoading(true)
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      RECOVERY_REQUEST_TIMEOUT_MS,
+    )
 
     try {
       const response = await fetch(`${recoveryApiUrl}/recovery/reset`, {
@@ -102,6 +120,7 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
           token: trimmedToken,
           new_password: newPassword,
         }),
+        signal: controller.signal,
       })
 
       const data: unknown = await response.json()
@@ -115,9 +134,14 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
       setTimeout(() => {
         onSwitchToLogin()
       }, 1800)
-    } catch {
-      setErrorMessage('Não foi possível conectar ao Recovery Service. Verifique se o serviço está ativo.')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof DOMException && error.name === 'AbortError'
+          ? 'O serviço demorou para responder. Aguarde a ativação e tente novamente.'
+          : 'Não foi possível conectar ao Recovery Service. Verifique se o serviço está ativo.',
+      )
     } finally {
+      window.clearTimeout(timeoutId)
       setIsLoading(false)
     }
   }
@@ -159,7 +183,7 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
             required
           />
 
-          <button className="login-button" type="submit" disabled={isLoading}>
+          <button className="login-submit" type="submit" disabled={isLoading}>
             <span>{isLoading ? 'Solicitando...' : 'Enviar Código de Recuperação'}</span>
             {!isLoading && <span aria-hidden="true">→</span>}
           </button>
@@ -215,7 +239,7 @@ export function RecoveryCard({ recoveryApiUrl, onSwitchToLogin }: RecoveryCardPr
             required
           />
 
-          <button className="login-button" type="submit" disabled={isLoading}>
+          <button className="login-submit" type="submit" disabled={isLoading}>
             <span>{isLoading ? 'Redefinindo...' : 'Atualizar Minha Senha'}</span>
             {!isLoading && <span aria-hidden="true">✓</span>}
           </button>
