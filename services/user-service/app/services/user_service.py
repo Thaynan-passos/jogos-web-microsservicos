@@ -71,6 +71,7 @@ async def update_user_password(
     if user is None:
         return None
     user.hashed_password = get_password_hash(new_password)
+    user.recovery_generation += 1
     db.add(user)
     await db.commit()
     await db.refresh(user)

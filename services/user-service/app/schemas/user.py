@@ -41,6 +41,25 @@ class UserResetPasswordInternal(BaseModel):
     email: EmailStr
     new_password: str = Field(min_length=8, max_length=128)
     recovery_token_id: str = Field(min_length=36, max_length=36)
+    recovery_generation: int = Field(ge=0)
+
+
+class UserRecoveryRequestInternal(BaseModel):
+    email: EmailStr
+
+
+class UserRecoveryGenerationResponse(BaseModel):
+    recovery_generation: int
+
+
+class UserRecoveryStatusInternal(BaseModel):
+    recovery_token_id: str = Field(min_length=36, max_length=36)
+    email: EmailStr
+    recovery_generation: int = Field(ge=0)
+
+
+class UserRecoveryStatusResponse(BaseModel):
+    consumed: bool
 
 
 class UserBatchRequest(BaseModel):

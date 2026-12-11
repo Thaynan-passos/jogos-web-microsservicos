@@ -20,12 +20,13 @@ router = APIRouter(prefix="/recovery", tags=["recovery"])
 USER_SERVICE_TIMEOUT_SECONDS = 45.0
 
 
-def create_recovery_token(email: str) -> str:
+def create_recovery_token(email: str, recovery_generation: int) -> str:
     now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.RECOVERY_TOKEN_EXPIRE_MINUTES)
     to_encode = {
         "sub": email,
         "type": "password_recovery",
+        "recovery_generation": recovery_generation,
         "exp": expire,
         "iat": now,
         "jti": str(uuid4()),
@@ -35,7 +36,7 @@ def create_recovery_token(email: str) -> str:
     )
 
 
-def decode_recovery_token(token: str) -> tuple[str, str]:
+def decode_recovery_token(token: str) -> tuple[str, str, int]:
     try:
         payload = jwt.decode(
             token,
@@ -49,12 +50,13 @@ def decode_recovery_token(token: str) -> tuple[str, str]:
             )
         email: str | None = payload.get("sub")
         token_id: str | None = payload.get("jti")
-        if not email or not token_id:
+        recovery_generation = payload.get("recovery_generation")
+        if not email or not token_id or not isinstance(recovery_generation, int):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Token não contém identificação de usuário",
             )
-        return email, token_id
+        return email, token_id, recovery_generation
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -89,6 +91,45 @@ async def deliver_recovery_email(recipient: str, token: str) -> None:
         raise RuntimeError("Resend rejected the recovery email")
 
 
+async def prepare_recovery(email: str) -> int | None:
+    async with httpx.AsyncClient(timeout=USER_SERVICE_TIMEOUT_SECONDS) as client:
+        response = await client.post(
+            f"{settings.USER_SERVICE_URL.rstrip('/')}/api/v1/auth/prepare-recovery-internal",
+            json={"email": email},
+            headers={"X-Internal-Secret": settings.USER_SERVICE_SHARED_SECRET},
+        )
+    if response.status_code == 404:
+        return None
+    if not 200 <= response.status_code < 300:
+        raise RuntimeError("User Service rejected recovery preparation")
+    data = response.json()
+    generation = data.get("recovery_generation")
+    if not isinstance(generation, int) or generation < 0:
+        raise RuntimeError("User Service returned invalid recovery generation")
+    return generation
+
+
+async def is_recovery_token_consumed(
+    token_id: str,
+    email: str,
+    recovery_generation: int,
+) -> bool:
+    async with httpx.AsyncClient(timeout=USER_SERVICE_TIMEOUT_SECONDS) as client:
+        response = await client.post(
+            f"{settings.USER_SERVICE_URL.rstrip('/')}/api/v1/auth/recovery-status-internal",
+            json={
+                "recovery_token_id": token_id,
+                "email": email,
+                "recovery_generation": recovery_generation,
+            },
+            headers={"X-Internal-Secret": settings.USER_SERVICE_SHARED_SECRET},
+        )
+    if not 200 <= response.status_code < 300:
+        raise RuntimeError("User Service rejected recovery status check")
+    data = response.json()
+    return data.get("consumed") is True
+
+
 @router.post(
     "/request",
     response_model=RecoveryRequestResponse,
@@ -99,13 +140,30 @@ async def request_password_recovery(
     payload: RecoveryRequest,
 ) -> RecoveryRequestResponse:
     email_str = str(payload.email).lower().strip()
-    token = create_recovery_token(email_str)
     expose_token_for_local_development = (
         settings.ENVIRONMENT == "development"
         and settings.RECOVERY_EXPOSE_TOKEN_IN_RESPONSE
     )
 
     logger.info("Solicitação de recuperação de senha recebida")
+    try:
+        recovery_generation = await prepare_recovery(email_str)
+    except (httpx.HTTPError, RuntimeError):
+        logger.exception("Não foi possível preparar a recuperação")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Serviço de recuperação temporariamente indisponível",
+        ) from None
+
+    if recovery_generation is None:
+        return RecoveryRequestResponse(
+            message="Solicitação de recuperação processada.",
+            email=payload.email,
+            reset_token=None,
+            expires_in_minutes=settings.RECOVERY_TOKEN_EXPIRE_MINUTES,
+        )
+
+    token = create_recovery_token(email_str, recovery_generation)
     if not expose_token_for_local_development:
         try:
             await deliver_recovery_email(email_str, token)
@@ -135,7 +193,22 @@ async def request_password_recovery(
 )
 async def verify_recovery_token(payload: VerifyTokenRequest) -> VerifyTokenResponse:
     try:
-        email, _ = decode_recovery_token(payload.token)
+        email, token_id, recovery_generation = decode_recovery_token(payload.token)
+        try:
+            if await is_recovery_token_consumed(
+                token_id, email, recovery_generation
+            ):
+                return VerifyTokenResponse(
+                    valid=False,
+                    email=None,
+                    message="Token expirado, inválido ou já utilizado",
+                )
+        except (httpx.HTTPError, RuntimeError):
+            logger.exception("Não foi possível consultar o status do token")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Não foi possível validar o token agora",
+            ) from None
         return VerifyTokenResponse(
             valid=True,
             email=email,  # type: ignore[arg-type]
@@ -155,7 +228,7 @@ async def verify_recovery_token(payload: VerifyTokenRequest) -> VerifyTokenRespo
     summary="Redefine a senha utilizando o token de recuperação",
 )
 async def reset_password(payload: ResetPasswordRequest) -> ResetPasswordResponse:
-    email, token_id = decode_recovery_token(payload.token)
+    email, token_id, recovery_generation = decode_recovery_token(payload.token)
 
     # Comunica com o User Service para aplicar a nova senha
     target_url = (
@@ -170,6 +243,7 @@ async def reset_password(payload: ResetPasswordRequest) -> ResetPasswordResponse
                     "email": email,
                     "new_password": payload.new_password,
                     "recovery_token_id": token_id,
+                    "recovery_generation": recovery_generation,
                 },
                 headers={"X-Internal-Secret": settings.USER_SERVICE_SHARED_SECRET},
             )

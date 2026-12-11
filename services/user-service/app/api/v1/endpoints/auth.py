@@ -11,6 +11,10 @@ from app.schemas.user import (
     Token,
     UserCreate,
     UserLogin,
+    UserRecoveryGenerationResponse,
+    UserRecoveryRequestInternal,
+    UserRecoveryStatusInternal,
+    UserRecoveryStatusResponse,
     UserResetPasswordInternal,
     UserResponse,
 )
@@ -21,10 +25,80 @@ from app.services.user_service import (
 )
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 router = APIRouter()
+
+
+def require_recovery_service_secret(
+    service_secret: str | None,
+) -> None:
+    if service_secret is None or not secrets.compare_digest(
+        service_secret, settings.RECOVERY_SERVICE_SECRET
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credencial de serviço inválida",
+        )
+
+
+@router.post(
+    "/prepare-recovery-internal",
+    response_model=UserRecoveryGenerationResponse,
+)
+async def prepare_recovery_internal(
+    payload: UserRecoveryRequestInternal,
+    db: DatabaseSession,
+    service_secret: Annotated[str | None, Header(alias="X-Internal-Secret")] = None,
+) -> UserRecoveryGenerationResponse:
+    require_recovery_service_secret(service_secret)
+    result = await db.execute(
+        update(User)
+        .where(
+            User.email == str(payload.email),
+            User.is_active.is_(True),
+        )
+        .values(recovery_generation=User.recovery_generation + 1)
+        .returning(User.recovery_generation)
+    )
+    recovery_generation = result.scalar_one_or_none()
+    if recovery_generation is None:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário não encontrado",
+        )
+    await db.commit()
+    return UserRecoveryGenerationResponse(
+        recovery_generation=recovery_generation
+    )
+
+
+@router.post(
+    "/recovery-status-internal",
+    response_model=UserRecoveryStatusResponse,
+)
+async def recovery_status_internal(
+    payload: UserRecoveryStatusInternal,
+    db: DatabaseSession,
+    service_secret: Annotated[str | None, Header(alias="X-Internal-Secret")] = None,
+) -> UserRecoveryStatusResponse:
+    require_recovery_service_secret(service_secret)
+    user = await db.scalar(select(User).where(User.email == str(payload.email)))
+    consumed = await db.scalar(
+        select(ConsumedRecoveryToken.token_id).where(
+            ConsumedRecoveryToken.token_id == payload.recovery_token_id
+        )
+    )
+    invalid_generation = (
+        user is None
+        or not user.is_active
+        or user.recovery_generation != payload.recovery_generation
+    )
+    return UserRecoveryStatusResponse(
+        consumed=consumed is not None or invalid_generation
+    )
 
 
 @router.post(
@@ -105,13 +179,7 @@ async def reset_password_internal(
     db: DatabaseSession,
     service_secret: Annotated[str | None, Header(alias="X-Internal-Secret")] = None,
 ) -> dict[str, str]:
-    if service_secret is None or not secrets.compare_digest(
-        service_secret, settings.RECOVERY_SERVICE_SECRET
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credencial de serviço inválida",
-        )
+    require_recovery_service_secret(service_secret)
     user = await db.scalar(select(User).where(User.email == str(payload.email)))
     if user is None:
         await db.rollback()
@@ -119,8 +187,15 @@ async def reset_password_internal(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuário não encontrado",
         )
+    if not user.is_active or user.recovery_generation != payload.recovery_generation:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Token expirado, inválido ou já utilizado",
+        )
     db.add(ConsumedRecoveryToken(token_id=payload.recovery_token_id))
     user.hashed_password = get_password_hash(payload.new_password)
+    user.recovery_generation += 1
     user.updated_at = datetime.now(UTC)
     try:
         await db.commit()
