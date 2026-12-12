@@ -54,7 +54,9 @@ async def list_rankings(
     limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> list[RankingEntryResponse]:
-    normalized_slug = normalize_slug(game_slug) if game_slug and game_slug != "all" else "all"
+    normalized_slug = (
+        normalize_slug(game_slug) if game_slug and game_slug != "all" else "all"
+    )
     cache_key = f"rankings:list:{normalized_slug}:{limit}"
     cached_rankings = await cache.get(cache_key)
     if isinstance(cached_rankings, list):
@@ -108,7 +110,9 @@ async def create_ranking_entry(
     principal: CurrentPrincipal,
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> RankingEntryResponse:
-    user_id = payload.user_id if principal.is_admin and payload.user_id else principal.id
+    user_id = (
+        payload.user_id if principal.is_admin and payload.user_id else principal.id
+    )
     username = payload.username if principal.is_admin else principal.username
     norm_slug = normalize_slug(payload.game_slug)
     existing = await db.scalar(

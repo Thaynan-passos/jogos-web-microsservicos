@@ -70,9 +70,7 @@ async def prepare_recovery_internal(
             detail="Usuário não encontrado",
         )
     await db.commit()
-    return UserRecoveryGenerationResponse(
-        recovery_generation=recovery_generation
-    )
+    return UserRecoveryGenerationResponse(recovery_generation=recovery_generation)
 
 
 @router.post(

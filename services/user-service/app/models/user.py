@@ -24,9 +24,7 @@ class User(Base):
 
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    recovery_generation: Mapped[int] = mapped_column(
-        Integer, default=0, nullable=False
-    )
+    recovery_generation: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

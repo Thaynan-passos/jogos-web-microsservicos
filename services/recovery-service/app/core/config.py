@@ -32,4 +32,4 @@ class Settings(BaseSettings):
     SMTP_TIMEOUT_SECONDS: float = 10.0
 
 
-settings = Settings()
+settings = Settings()  # pyright: ignore[reportCallIssue]

@@ -67,7 +67,11 @@ async def get_current_principal(
         current_id = UUID(user["id"])
         username = user["username"]
         is_admin = user["is_admin"]
-        if current_id != user_id or not isinstance(username, str) or not isinstance(is_admin, bool):
+        if (
+            current_id != user_id
+            or not isinstance(username, str)
+            or not isinstance(is_admin, bool)
+        ):
             raise ValueError("Invalid user response")
         return Principal(id=current_id, username=username, is_admin=is_admin)
     except (KeyError, TypeError, ValueError):

@@ -40,7 +40,7 @@ async def list_games(
     principal: OptionalPrincipal,
     include_disabled: bool = Query(False),
     db: AsyncSession = Depends(get_db),  # noqa: B008
-) -> list[Game]:
+) -> list[GameResponse]:
     if include_disabled and (principal is None or not principal.is_admin):
         raise HTTPException(
             status_code=(
@@ -65,7 +65,7 @@ async def list_games(
         [GameResponse.model_validate(game).model_dump(mode="json") for game in games],
         settings.CACHE_TTL_GAMES,
     )
-    return games
+    return [GameResponse.model_validate(game) for game in games]
 
 
 @router.get("/{game_slug}", response_model=GameResponse)
@@ -103,9 +103,7 @@ async def update_game(
 
 
 @router.delete("/{game_slug}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_game(
-    game_slug: str, _: AdminPrincipal, db: DatabaseSession
-) -> None:
+async def delete_game(game_slug: str, _: AdminPrincipal, db: DatabaseSession) -> None:
     game = await db.get(Game, game_slug)
     if game is None:
         raise HTTPException(

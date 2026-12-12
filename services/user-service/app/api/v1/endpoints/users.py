@@ -4,7 +4,11 @@ from app.api.dependencies import AdminUser, CurrentUser, DatabaseSession
 from app.core.security import get_password_hash
 from app.models.user import User
 from app.schemas.user import AdminUserCreate, UserBatchRequest, UserResponse, UserUpdate
-from app.services.user_service import get_user_by_id, get_user_by_login, get_users_by_ids
+from app.services.user_service import (
+    get_user_by_id,
+    get_user_by_login,
+    get_users_by_ids,
+)
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -66,7 +70,9 @@ async def read_user_by_id(
     db: DatabaseSession,
 ) -> UserResponse:
     if user_id != current_user.id and not current_user.is_admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado"
+        )
     user = await get_user_by_id(db, user_id)
     if user is None:
         raise HTTPException(
