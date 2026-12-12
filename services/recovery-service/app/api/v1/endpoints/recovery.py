@@ -1,5 +1,8 @@
+import asyncio
 import logging
+import smtplib
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from uuid import uuid4
 
 import httpx
@@ -64,31 +67,39 @@ def decode_recovery_token(token: str) -> tuple[str, str, int]:
         )
 
 
-async def deliver_recovery_email(recipient: str, token: str) -> None:
-    if not settings.RESEND_API_KEY or not settings.RECOVERY_FROM_EMAIL:
-        raise RuntimeError("Resend recovery email is not configured")
+def send_smtp_message(recipient: str, token: str) -> None:
+    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
+        raise RuntimeError("SMTP recovery email is not configured")
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
-            json={
-                "from": settings.RECOVERY_FROM_EMAIL,
-                "to": [recipient],
-                "subject": "Redefinição de senha",
-                "text": (
-                    "Use o token abaixo para redefinir sua senha. Ele expira em "
-                    f"{settings.RECOVERY_TOKEN_EXPIRE_MINUTES} minutos e só pode "
-                    f"ser usado uma vez.\n\n{token}"
-                ),
-            },
-        )
-    if response.is_error:
-        logger.error(
-            "Resend rejeitou o e-mail de recuperação (status=%s)",
-            response.status_code,
-        )
-        raise RuntimeError("Resend rejected the recovery email")
+    message = EmailMessage()
+    message["From"] = settings.SMTP_FROM_EMAIL
+    message["To"] = recipient
+    message["Subject"] = "Redefinição de senha"
+    message.set_content(
+        "Use o token abaixo para redefinir sua senha. Ele expira em "
+        f"{settings.RECOVERY_TOKEN_EXPIRE_MINUTES} minutos e só pode "
+        f"ser usado uma vez.\n\n{token}"
+    )
+
+    smtp_class = smtplib.SMTP_SSL if settings.SMTP_USE_SSL else smtplib.SMTP
+    try:
+        with smtp_class(
+            settings.SMTP_HOST,
+            settings.SMTP_PORT,
+            timeout=settings.SMTP_TIMEOUT_SECONDS,
+        ) as smtp:
+            if settings.SMTP_USE_TLS and not settings.SMTP_USE_SSL:
+                smtp.starttls()
+            if settings.SMTP_USERNAME:
+                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD or "")
+            smtp.send_message(message)
+    except (smtplib.SMTPException, OSError) as exc:
+        logger.exception("Falha ao entregar e-mail de recuperação via SMTP")
+        raise RuntimeError("SMTP rejected the recovery email") from exc
+
+
+async def deliver_recovery_email(recipient: str, token: str) -> None:
+    await asyncio.to_thread(send_smtp_message, recipient, token)
 
 
 async def prepare_recovery(email: str) -> int | None:
@@ -195,9 +206,7 @@ async def verify_recovery_token(payload: VerifyTokenRequest) -> VerifyTokenRespo
     try:
         email, token_id, recovery_generation = decode_recovery_token(payload.token)
         try:
-            if await is_recovery_token_consumed(
-                token_id, email, recovery_generation
-            ):
+            if await is_recovery_token_consumed(token_id, email, recovery_generation):
                 return VerifyTokenResponse(
                     valid=False,
                     email=None,

@@ -62,22 +62,24 @@ A aplicação está hospedada na web usando o **Render** e o **Neon**:
 - **Render** hospeda o frontend e os quatro microsserviços. A configuração dos serviços está em [render.yaml](./render.yaml).
 - **Neon** hospeda o PostgreSQL. O banco pode ser gerenciado pelo Neon Console, e a string de conexão é configurada como `DATABASE_URL` nos serviços do Render.
 
-### Recuperação de senha com Resend
+### Recuperação de senha por SMTP
 
-O Recovery Service envia os tokens de recuperação usando a API HTTPS do [Resend](https://resend.com/docs/api-reference/emails/send-email). Assim, o envio funciona no plano Free do Render, sem depender de conexões SMTP.
+O Recovery Service envia os tokens de recuperação por SMTP usando Python, sem API externa ou SDK.
 
-1. Crie uma conta no Resend e adicione um domínio que você controla em [Domains](https://resend.com/docs/add-a-domain). Publique no provedor DNS os registros solicitados pelo Resend e aguarde a verificação.
-2. Crie uma API key no Resend com permissão para enviar e-mails. Guarde-a como segredo; não a coloque no repositório, neste README ou em mensagens.
-3. No Render, abra **Environment Groups → `jogos-shared-config`** e defina `CORS_ORIGINS` como a origem pública do frontend, em formato JSON e sem barra no final. Exemplo: `["https://jogos-frontend.onrender.com"]`. Se o domínio do frontend mudar, atualize esse valor e a entrada correspondente em `render.yaml`.
-4. Abra **`jogos-recovery-service` → Environment** e configure:
-   - `RESEND_API_KEY`: a API key criada no Resend.
-   - `RECOVERY_FROM_EMAIL`: um remetente do domínio verificado, por exemplo `Playground <nao-responda@seudominio.com>`.
-5. Confirme `ENVIRONMENT=production` e `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`, salve as variáveis e faça o deploy/sincronização do Blueprint.
-6. Teste **Esqueceu a senha?** com uma conta sua e confirme o recebimento do e-mail. Em produção, o token é enviado por e-mail e não é retornado na resposta da API.
+1. No Render, abra **Environment Groups → `jogos-shared-config`** e defina `CORS_ORIGINS` como a origem pública do frontend, em formato JSON e sem barra no final. Exemplo: `["https://jogos-frontend.onrender.com"]`. Se o domínio do frontend mudar, atualize esse valor e a entrada correspondente em `render.yaml`.
+2. Abra **`jogos-recovery-service` → Environment** e configure:
+   - `SMTP_HOST`: servidor SMTP do provedor.
+   - `SMTP_PORT`: normalmente `587` com TLS ou `465` com SSL.
+   - `SMTP_USERNAME`: usuário ou endereço SMTP.
+   - `SMTP_PASSWORD`: senha ou senha de aplicativo. Guarde-a como segredo.
+   - `SMTP_FROM_EMAIL`: endereço exibido como remetente.
+   - `SMTP_USE_TLS=true` para STARTTLS na porta `587`.
+   - `SMTP_USE_SSL=true` para conexão SSL direta, normalmente na porta `465`.
+3. Para Gmail, use `smtp.gmail.com`, porta `587`, `SMTP_USE_TLS=true`, `SMTP_USE_SSL=false` e uma senha de aplicativo. A senha comum da conta não funciona quando a verificação em duas etapas exige uma senha de aplicativo.
+4. Confirme `ENVIRONMENT=production` e `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`, salve as variáveis e faça o deploy/sincronização do Blueprint.
+5. Teste **Esqueceu a senha?** com uma conta sua e confirme o recebimento do e-mail. Em produção, o token é enviado por e-mail e não é retornado na resposta da API.
 
-O remetente de teste `onboarding@resend.dev` só pode enviar para o endereço da própria conta Resend; para enviar a outros usuários, é necessário verificar um domínio e usar um remetente dele. Consulte a [orientação do Resend sobre o domínio de teste](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
-
-Para desenvolvimento local, o `.env.example` habilita `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=true`: com `ENVIRONMENT=development`, a API retorna o token para testes e não envia e-mail. Nunca habilite essa opção em produção. Para testar o envio localmente, use um remetente verificado, configure `RESEND_API_KEY` e `RECOVERY_FROM_EMAIL` no `.env` e defina `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`.
+Para desenvolvimento local, o `.env.example` habilita `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=true`: com `ENVIRONMENT=development`, a API retorna o token para testes e não envia e-mail. Nunca habilite essa opção em produção. Para testar o SMTP localmente, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `SMTP_FROM_EMAIL` no `.env` e defina `RECOVERY_EXPOSE_TOKEN_IN_RESPONSE=false`.
 
 ## Executar localmente com Docker Compose
 
